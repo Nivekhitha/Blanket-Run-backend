@@ -1,5 +1,11 @@
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
-import { DynamoDBDocumentClient, ScanCommand, PutCommand, UpdateCommand, TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
+import {
+  DynamoDBDocumentClient,
+  ScanCommand,
+  PutCommand,
+  UpdateCommand,
+  TransactWriteCommand,
+} from "@aws-sdk/lib-dynamodb";
 import { randomUUID } from "node:crypto";
 
 const db = DynamoDBDocumentClient.from(new DynamoDBClient({}));
@@ -25,6 +31,7 @@ export const handler = async (event) => {
     let status;
     try { status = JSON.parse(event.body ?? "{}")?.status; }
     catch { return reply(400, { message: "Invalid JSON" }); }
+
     const previous = { PICKED_UP: "CLAIMED", DELIVERED: "PICKED_UP" }[status];
     if (!groups.includes("volunteer")) return reply(403, { message: "Volunteers only" });
     if (!sub || !taskID || !previous) return reply(400, { message: "Bad request" });
@@ -45,17 +52,15 @@ export const handler = async (event) => {
         const { Items } = await db.send(new ScanCommand({ TableName: "Tasks1" }));
         const task = Items.find((t) => t.taskID === taskID);
         if (!task) return reply(404, { message: "Task not found" });
-        await db.send(new TransactWriteCommand({
-          TransactItems: [
-            { Update: update },
-            { Update: {
-              TableName: "Pins",
-              Key: { pinID: task.needPinId },
-              UpdateExpression: "SET quantity = quantity - :q",
-              ExpressionAttributeValues: { ":q": task.quantity },
-            } },
-          ],
-        }));
+        await db.send(new TransactWriteCommand({ TransactItems: [
+          { Update: update },
+          { Update: {
+            TableName: "Pins",
+            Key: { pinID: task.needPinId },
+            UpdateExpression: "SET quantity = quantity - :q",
+            ExpressionAttributeValues: { ":q": task.quantity },
+          } },
+        ] }));
       }
     } catch (err) {
       if (["ConditionalCheckFailedException", "TransactionCanceledException"].includes(err.name))
@@ -89,15 +94,21 @@ export const handler = async (event) => {
     const task = { taskID: randomUUID(), supplyPinId, needPinId, quantity, status: "OPEN" };
     try {
       await db.send(new TransactWriteCommand({ TransactItems: [
-        { Update: { TableName: "Pins", Key: { pinID: supplyPinId },
+        { Update: {
+          TableName: "Pins",
+          Key: { pinID: supplyPinId },
           UpdateExpression: "SET quantity = quantity - :q",
           ConditionExpression: "#t = :supply AND quantity >= :q",
           ExpressionAttributeNames: { "#t": "type" },
-          ExpressionAttributeValues: { ":q": quantity, ":supply": "SUPPLY" } } },
-        { ConditionCheck: { TableName: "Pins", Key: { pinID: needPinId },
+          ExpressionAttributeValues: { ":q": quantity, ":supply": "SUPPLY" },
+        } },
+        { ConditionCheck: {
+          TableName: "Pins",
+          Key: { pinID: needPinId },
           ConditionExpression: "#t = :need",
           ExpressionAttributeNames: { "#t": "type" },
-          ExpressionAttributeValues: { ":need": "NEED" } } },
+          ExpressionAttributeValues: { ":need": "NEED" },
+        } },
         { Put: { TableName: "Tasks1", Item: task } },
       ] }));
     } catch (err) {
