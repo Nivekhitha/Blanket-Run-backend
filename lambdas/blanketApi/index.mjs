@@ -3,7 +3,11 @@ import { DynamoDBDocumentClient, ScanCommand, PutCommand, UpdateCommand, Transac
 import { randomUUID } from "node:crypto";
 
 const db = DynamoDBDocumentClient.from(new DynamoDBClient({}));
-const reply = (statusCode, body) => ({ statusCode, body: JSON.stringify(body) });
+const reply = (statusCode, body) => ({
+  statusCode,
+  headers: { "Access-Control-Allow-Origin": "*" },
+  body: JSON.stringify(body),
+});
 
 export const handler = async (event) => {
   const route = event.routeKey;
